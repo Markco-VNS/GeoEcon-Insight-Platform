@@ -1,14 +1,14 @@
 # GeoEcon Insight
 
-Dashboard intelijen ekonomi untuk menganalisis pola pengeluaran konsumsi per kapita sebulan antarprovinsi di Indonesia. Aplikasi membandingkan pengeluaran makanan dan bukan makanan, perubahan nominal 2024–2025, serta komposisi konsumsi 2025.
+Dashboard intelijen ekonomi untuk menganalisis pola pengeluaran konsumsi per kapita sebulan antarprovinsi di Indonesia. Aplikasi membandingkan pengeluaran makanan dan bukan makanan, perubahan nominal antarperiode, serta komposisi konsumsi.
 
 ## Fitur
 
 - Ringkasan indikator nasional dan perbandingan 38 provinsi.
 - Peta choropleth interaktif untuk melihat sebaran indikator menurut provinsi.
-- Perbandingan pengeluaran makanan, bukan makanan, dan total pada 2024–2025.
-- Grafik hubungan pengeluaran total dengan porsi makanan sebagai pembacaan deskriptif Hukum Engel.
-- Klasifikasi provinsi ke dalam empat kuadran berdasarkan median pengeluaran dan median porsi makanan.
+- Unggah dua CSV untuk menganalisis satu tahun; tambahkan CSV pengeluaran tahun sebelumnya untuk membuka perbandingan tahunan.
+- Perbandingan pengeluaran makanan, bukan makanan, dan total antarperiode.
+- Label kuadran pada peta dan tabel untuk membandingkan pola relatif provinsi.
 - Simulator skenario aritmetis, pencarian dan penyaringan tabel, serta ekspor data CSV.
 
 ## Sumber dan pengolahan data
@@ -21,7 +21,7 @@ Backend membaca tiga CSV di `backend/data`:
 
 Nama lengkap berkas ditunjukkan langsung di folder `backend/data`. Loader mencocokkan nama berkas berdasarkan jenis dan tahun, lalu menggabungkan tabel berdasarkan nama provinsi. Dataset harus berisi tepat 38 provinsi; baris `Indonesia` digunakan untuk ringkasan nasional. File `indonesia_38_provinces.geojson` hanya menyediakan geometri wilayah peta, bukan sumber indikator ekonomi.
 
-Nilai porsi 2025 mengikuti angka pada CSV persentase. Porsi 2024 dihitung dari nilai pengeluaran makanan dibagi total pengeluaran 2024, karena CSV persentase yang tersedia hanya untuk 2025.
+Nilai porsi mengikuti angka pada CSV persentase untuk periode analisis. Porsi periode sebelumnya dihitung dari nilai pengeluaran makanan dibagi total pengeluaran periode tersebut. Fitur unggah memproses CSV di backend tanpa mengganti file sumber; hasil unggahan disimpan pada browser yang digunakan.
 
 ## Rumus indikator
 
@@ -112,11 +112,24 @@ Skrip akan membuka jendela backend dan frontend, lalu membuka dashboard di `http
 
 Jika Python belum ditemukan, pasang Python 3.10+ dan aktifkan opsi **Add Python to PATH**, lalu buka ulang PowerShell dan jalankan perintah di atas. Di komputer dengan runtime Codex desktop, runner juga dapat menggunakan Python bawaan Codex sebagai fallback.
 
+## Deploy ke Vercel
+
+Repository ini dikonfigurasi sebagai satu Vercel Services project melalui `vercel.json` di root:
+
+- Service `frontend` memakai Vite dari folder `frontend/`.
+- Service `backend` memakai FastAPI dari folder `backend/` dengan entrypoint `app.main:app`.
+- Route `/api/*`, `/docs`, `/redoc`, dan `/openapi.json` diarahkan ke backend; route lainnya ke frontend.
+- Frontend menggunakan URL API relatif, jadi kedua service memakai domain deployment yang sama.
+
+Commit dan push perubahan ini ke GitHub. Di Vercel, impor repository tersebut sebagai **multi-service project**, gunakan root repository (`./`), lalu deploy. Konfigurasi Services Vercel masih berstatus beta dan perlu tersedia pada akun/team yang digunakan. Setelah deploy, buka URL deployment untuk dashboard dan tambahkan `/docs` untuk dokumentasi API.
+
 ## Endpoint API utama
 
 | Endpoint | Kegunaan |
 |---|---|
 | `GET /api/health` | Status backend dan jumlah provinsi yang terbaca. |
+| `GET /api/dashboard` | Seluruh data ringkasan, provinsi, kuadran, dan geometri peta. |
+| `POST /api/datasets/analyze` | Menganalisis CSV pengeluaran dan persentase tahun terpilih, dengan CSV pengeluaran tahun sebelumnya yang opsional. |
 | `GET /api/summary` | Ringkasan indikator nasional dan disparitas. |
 | `GET /api/provinces` | Data provinsi dengan pilihan filter dan pengurutan. |
 | `GET /api/provinces/{provinsi_id}` | Detail analisis sebuah provinsi. |
@@ -130,3 +143,9 @@ Jika Python belum ditemukan, pasang Python 3.10+ dan aktifkan opsi **Add Python 
 - Data yang tersedia merupakan angka provinsi; aplikasi tidak memisahkan hasil perkotaan dan perdesaan dalam analisis dashboard.
 - Korelasi dan regresi antarprovinsi bersifat deskriptif, tidak membuktikan hubungan sebab-akibat.
 - Simulator menggunakan perubahan persentase sesuai asumsi pengguna, bukan model dampak kebijakan.
+# Chatbot Gemini
+
+Salin `backend/.env.example` menjadi `backend/.env`, lalu isi `GEMINI_API_KEY` dengan API key Google AI Studio. `GEMINI_MODEL` dapat disesuaikan dengan model yang tersedia untuk proyek Anda. Jalankan ulang backend setelah mengubah konfigurasi.
+
+Setelah CSV dianalisis, buka **Tanya GeoEcon** pada dashboard. Pertanyaan dan ringkasan hasil analisis dikirim ke Gemini untuk menghasilkan jawaban. Jika file tahun sebelumnya tidak diunggah, chatbot tidak memiliki data pertumbuhan tahunan. API key hanya dibaca backend dan berkas `.env` diabaikan Git.
+

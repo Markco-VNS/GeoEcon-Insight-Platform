@@ -25,6 +25,10 @@ class ProvinceData(BaseModel):
     engel_residual: Optional[float] = None
     sektor_prioritas: Optional[List[str]] = None
     rekomendasi_kebijakan: Optional[List[str]] = None
+    tahun_sebelumnya: Optional[int] = None
+    pengeluaran_makanan_sebelumnya: Optional[int] = None
+    pengeluaran_non_makanan_sebelumnya: Optional[int] = None
+    pengeluaran_total_sebelumnya: Optional[int] = None
     pengeluaran_makanan_2024: Optional[int] = None
     pengeluaran_non_makanan_2024: Optional[int] = None
     pengeluaran_total_2024: Optional[int] = None
@@ -55,6 +59,9 @@ class SummaryMetrics(BaseModel):
     perubahan_nasional_non_pangan_persen: Optional[float] = None
     perubahan_nasional_porsi_pangan_pp: Optional[float] = None
     nasional_2024: Optional[Dict[str, Any]] = None
+    nasional_periode_lalu: Optional[Dict[str, Any]] = None
+    tahun_analisis: Optional[int] = None
+    tahun_sebelumnya: Optional[int] = None
     periode: Optional[str] = None
     sumber_data: Optional[str] = None
 

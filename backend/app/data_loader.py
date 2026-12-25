@@ -76,10 +76,12 @@ def _column(df: pd.DataFrame, suffix: str) -> str:
 
 
 class SusenasDataLoader:
-    def __init__(self, data_dir: str = None, geojson_path: str = None):
+    def __init__(self, data_dir: str = None, geojson_path: str = None, current_year: int = 2025):
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.data_dir = data_dir or os.path.join(base_dir, 'data')
         self.geojson_path = geojson_path or os.path.join(self.data_dir, 'indonesia_38_provinces.geojson')
+        self.current_year = current_year
+        self.previous_year = current_year - 1
         self.provinces_data: List[Dict[str, Any]] = []
         self.provinces_dict: Dict[str, Dict[str, Any]] = {}
         self.quadrants_summary: List[Dict[str, Any]] = []
@@ -89,19 +91,19 @@ class SusenasDataLoader:
         self.load_and_process()
 
     def load_and_process(self):
-        current_path = _find_csv(self.data_dir, 2025, 'total')
-        previous_path = _find_csv(self.data_dir, 2024, 'total')
-        share_path = _find_csv(self.data_dir, 2025, 'share')
+        current_path = _find_csv(self.data_dir, self.current_year, 'total')
+        previous_path = _find_csv(self.data_dir, self.previous_year, 'total')
+        share_path = _find_csv(self.data_dir, self.current_year, 'share')
         cur, prev, share = map(_read_csv, (current_path, previous_path, share_path))
         food_col, nonfood_col, total_col = (_column(cur, s) for s in ('- Makanan', '- Bukan Makanan', '- Jumlah'))
         old_food_col, old_nonfood_col, old_total_col = (_column(prev, s) for s in ('- Makanan', '- Bukan Makanan', '- Jumlah'))
         food_share_col, nonfood_share_col = (_column(share, s) for s in ('- Makanan', '- Bukan Makanan'))
         cur = cur.rename(columns={food_col: 'food', nonfood_col: 'nonfood', total_col: 'total'})
-        prev = prev.rename(columns={old_food_col: 'food_2024', old_nonfood_col: 'nonfood_2024', old_total_col: 'total_2024'})
+        prev = prev.rename(columns={old_food_col: 'food_previous', old_nonfood_col: 'nonfood_previous', old_total_col: 'total_previous'})
         share = share.rename(columns={food_share_col: 'food_share', nonfood_share_col: 'nonfood_share'})
-        merged = cur.merge(prev[['Provinsi', 'food_2024', 'nonfood_2024', 'total_2024']], on='Provinsi', validate='one_to_one')
+        merged = cur.merge(prev[['Provinsi', 'food_previous', 'nonfood_previous', 'total_previous']], on='Provinsi', validate='one_to_one')
         merged = merged.merge(share[['Provinsi', 'food_share', 'nonfood_share']], on='Provinsi', validate='one_to_one')
-        for col in ['food', 'nonfood', 'total', 'food_2024', 'nonfood_2024', 'total_2024', 'food_share', 'nonfood_share']:
+        for col in ['food', 'nonfood', 'total', 'food_previous', 'nonfood_previous', 'total_previous', 'food_share', 'nonfood_share']:
             merged[col] = pd.to_numeric(merged[col], errors='raise')
         merged = merged[merged['Provinsi'] != 'Indonesia'].copy()
         if len(merged) != 38:
@@ -136,13 +138,18 @@ class SusenasDataLoader:
                 'deviasi_median_makanan_persen': round(float(row.food_share - med_food_share), 2),
                 'engel_predicted_persen_makanan': round(pred, 2), 'engel_residual': round(float(row.food_share - pred), 2),
                 'sektor_prioritas': QUADRANT_DEFINITIONS[q]['sektor_prioritas'],
-                'pengeluaran_makanan_2024': int(row.food_2024), 'pengeluaran_non_makanan_2024': int(row.nonfood_2024),
-                'pengeluaran_total_2024': int(row.total_2024),
-                'pertumbuhan_total_persen': round((row.total / row.total_2024 - 1) * 100, 2),
-                'pertumbuhan_makanan_persen': round((row.food / row.food_2024 - 1) * 100, 2),
-                'pertumbuhan_non_makanan_persen': round((row.nonfood / row.nonfood_2024 - 1) * 100, 2),
-                'perubahan_porsi_makanan_pp': round(float(row.food_share - row.food_2024 / row.total_2024 * 100), 2),
+                'tahun_sebelumnya': self.previous_year,
+                'pengeluaran_makanan_sebelumnya': int(row.food_previous),
+                'pengeluaran_non_makanan_sebelumnya': int(row.nonfood_previous),
+                'pengeluaran_total_sebelumnya': int(row.total_previous),
+                'pertumbuhan_total_persen': round((row.total / row.total_previous - 1) * 100, 2),
+                'pertumbuhan_makanan_persen': round((row.food / row.food_previous - 1) * 100, 2),
+                'pertumbuhan_non_makanan_persen': round((row.nonfood / row.nonfood_previous - 1) * 100, 2),
+                'perubahan_porsi_makanan_pp': round(float(row.food_share - row.food_previous / row.total_previous * 100), 2),
             }
+            item[f'pengeluaran_makanan_{self.previous_year}'] = item['pengeluaran_makanan_sebelumnya']
+            item[f'pengeluaran_non_makanan_{self.previous_year}'] = item['pengeluaran_non_makanan_sebelumnya']
+            item[f'pengeluaran_total_{self.previous_year}'] = item['pengeluaran_total_sebelumnya']
             item['rekomendasi_kebijakan'] = [item['rekomendasi_utama'], f"Pantau perubahan porsi makanan ({item['perubahan_porsi_makanan_pp']:+.2f} poin persentase) dan pengeluaran nominal."]
             records.append(item)
         self.provinces_data = records
@@ -156,10 +163,10 @@ class SusenasDataLoader:
         # National current share comes from the percentage CSV, keeping the published percentage as source of truth.
         nat_share = share.loc[share.Provinsi == 'Indonesia'].iloc[0]
         self.national_row.update({'persen_makanan':round(float(nat_share.food_share),2),'persen_non_makanan':round(float(nat_share.nonfood_share),2)})
-        national_2024 = {'provinsi':'Indonesia', 'pengeluaran_makanan':int(nation_prev.food_2024),
-            'pengeluaran_non_makanan':int(nation_prev.nonfood_2024), 'pengeluaran_total':int(nation_prev.total_2024),
-            'persen_makanan':round(float(nation_prev.food_2024/nation_prev.total_2024*100),2),
-            'persen_non_makanan':round(float(nation_prev.nonfood_2024/nation_prev.total_2024*100),2)}
+        national_previous = {'provinsi':'Indonesia', 'pengeluaran_makanan':int(nation_prev.food_previous),
+            'pengeluaran_non_makanan':int(nation_prev.nonfood_previous), 'pengeluaran_total':int(nation_prev.total_previous),
+            'persen_makanan':round(float(nation_prev.food_previous/nation_prev.total_previous*100),2),
+            'persen_non_makanan':round(float(nation_prev.nonfood_previous/nation_prev.total_previous*100),2)}
         self.summary_metrics = {
             'total_provinsi':len(records), 'median_pengeluaran_total':int(med_total),'median_proporsi_pangan':round(med_food_share,2),
             'rata_rata_pengeluaran_total':int(merged.total.mean()), 'rata_rata_proporsi_pangan':round(float(merged.food_share.mean()),2),
@@ -169,12 +176,13 @@ class SusenasDataLoader:
             'provinsi_terendah_pangan':{'provinsi_id':low_food['provinsi_id'],'provinsi':low_food['provinsi'],'nilai':low_food['persen_makanan'],'pengeluaran_total':low_food['pengeluaran_total']},
             'disparitas_rasio':round(top['pengeluaran_total']/low['pengeluaran_total'],2),'disparitas_selisih_rp':top['pengeluaran_total']-low['pengeluaran_total'],
             'korelasi_engel_r':round(corr,3),'korelasi_engel_r2':round(corr*corr,4),'regresi_slope':round(float(slope),4),'regresi_intercept':round(float(intercept),4),
-            'nasional_susenas':self.national_row, 'nasional_2024':national_2024,
-            'perubahan_nasional_total_persen':round((nation_cur.total/nation_prev.total_2024-1)*100,2),
-            'perubahan_nasional_pangan_persen':round((nation_cur.food/nation_prev.food_2024-1)*100,2),
-            'perubahan_nasional_non_pangan_persen':round((nation_cur.nonfood/nation_prev.nonfood_2024-1)*100,2),
-            'perubahan_nasional_porsi_pangan_pp':round(float(nat_share.food_share - nation_prev.food_2024/nation_prev.total_2024*100),2),
-            'periode':'2024–2025', 'sumber_data':'CSV Susenas/BPS yang disediakan pengguna',
+            'nasional_susenas':self.national_row, 'nasional_periode_lalu':national_previous,
+            'tahun_sebelumnya':self.previous_year, 'tahun_analisis':self.current_year,
+            'perubahan_nasional_total_persen':round((nation_cur.total/nation_prev.total_previous-1)*100,2),
+            'perubahan_nasional_pangan_persen':round((nation_cur.food/nation_prev.food_previous-1)*100,2),
+            'perubahan_nasional_non_pangan_persen':round((nation_cur.nonfood/nation_prev.nonfood_previous-1)*100,2),
+            'perubahan_nasional_porsi_pangan_pp':round(float(nat_share.food_share - nation_prev.food_previous/nation_prev.total_previous*100),2),
+            'periode':f'{self.previous_year}–{self.current_year}', 'sumber_data':'CSV Susenas/BPS yang disediakan pengguna',
         }
         self.quadrants_summary = []
         for q, definition in QUADRANT_DEFINITIONS.items():

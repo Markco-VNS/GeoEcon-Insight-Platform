@@ -34,9 +34,31 @@ if not exist "frontend\node_modules" (
 )
 
 start "GeoEcon Backend" /D "%~dp0backend" cmd /k call run_backend.bat
-timeout /t 2 /nobreak >nul
+echo Waiting for backend API...
+set "BACKEND_READY="
+for /L %%i in (1,1,90) do (
+  curl.exe -fsS "http://127.0.0.1:8000/api/health" >nul 2>nul && set "BACKEND_READY=1" && goto backend_ready
+  timeout /t 2 /nobreak >nul
+)
+:backend_ready
+if not defined BACKEND_READY (
+  echo ERROR: Backend did not become ready. Check the GeoEcon Backend window.
+  pause
+  exit /b 1
+)
 start "GeoEcon Frontend" /D "%~dp0frontend" cmd /k npm.cmd run dev
-timeout /t 3 /nobreak >nul
+echo Waiting for frontend...
+set "FRONTEND_READY="
+for /L %%i in (1,1,45) do (
+  curl.exe -fsS "http://127.0.0.1:5173/" >nul 2>nul && set "FRONTEND_READY=1" && goto frontend_ready
+  timeout /t 2 /nobreak >nul
+)
+:frontend_ready
+if not defined FRONTEND_READY (
+  echo ERROR: Frontend did not become ready. Check the GeoEcon Frontend window.
+  pause
+  exit /b 1
+)
 start "" "http://localhost:5173"
 
 echo.

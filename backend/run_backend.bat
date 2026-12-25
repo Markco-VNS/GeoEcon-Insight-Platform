@@ -27,7 +27,7 @@ if errorlevel 1 goto venv_failed
 set "PYTHON=.venv\Scripts\python.exe"
 
 :use_venv
-"%PYTHON%" -c "import fastapi, uvicorn, pandas, numpy" >nul 2>nul
+"%PYTHON%" -c "import fastapi, uvicorn, pandas, numpy, multipart, dotenv; assert uvicorn.__file__ and fastapi.__file__" >nul 2>nul
 if errorlevel 1 (
   echo Installing backend dependencies...
   if defined USE_CODEX_RUNTIME (
